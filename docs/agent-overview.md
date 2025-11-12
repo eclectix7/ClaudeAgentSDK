@@ -399,6 +399,304 @@ await planner.send_message("What can I do on day 1?")  # Uses all context
 await planner.end_session()
 ```
 
+## Custom Tools
+
+### Overview
+
+The trip planning agent includes two custom tools that extend its capabilities beyond basic query responses:
+
+1. **Weather Tool** - Real-time weather forecasts from yr.no API
+2. **Task Manager** - SQLite-based task management system
+
+These tools demonstrate how to integrate external APIs and local databases with the Claude Agent SDK.
+
+### Weather Tool Architecture
+
+#### Purpose
+
+Fetch weather forecasts for travel destinations to help users make informed planning decisions.
+
+#### Implementation
+
+**File:** `tools/weather_tool.py`
+
+**Key Components:**
+
+```python
+async def get_weather(latitude: float, longitude: float) -> Dict
+    """Fetch weather forecast from yr.no API"""
+
+async def get_weather_summary(latitude: float, longitude: float,
+                              location_name: Optional[str] = None) -> str
+    """Get human-readable weather summary"""
+
+def validate_coordinates(lat: float, lon: float) -> Tuple[float, float]
+    """Validate and truncate coordinates to 4 decimals"""
+```
+
+#### API Integration
+
+**Provider:** yr.no (Norwegian Meteorological Institute)
+
+**Endpoint:** `https://api.met.no/weatherapi/locationforecast/2.0/compact`
+
+**Requirements:**
+- User-Agent header with contact information (required)
+- Coordinates with max 4 decimal places
+- Respect caching headers (Expires, If-Modified-Since)
+
+**Error Handling:**
+- `403 Forbidden` - Invalid or missing User-Agent
+- `422 Unprocessable Entity` - Location not covered by service
+- Network errors handled with graceful fallback
+
+#### Data Structure
+
+**Response Format:**
+
+```python
+{
+    'location': {'lat': 48.8566, 'lon': 2.3522},
+    'current_weather': {
+        'temperature': 15.2,
+        'humidity': 75.0,
+        'wind_speed': 4.5,
+        'timestamp': '2025-01-15T14:00:00Z'
+    },
+    'forecast': [
+        {
+            'time': '2025-01-15T15:00:00Z',
+            'temperature': 15.5,
+            'precipitation': 0.2,
+            'wind_speed': 4.8,
+            'symbol_code': 'partlycloudy_day'
+        },
+        # ... 23 more hourly entries
+    ],
+    'updated_at': '2025-01-15T14:00:00Z'
+}
+```
+
+#### Usage Example
+
+```python
+from tools import get_weather, get_weather_summary
+
+# Detailed weather data
+weather = await get_weather(latitude=48.8566, longitude=2.3522)
+print(f"Temperature: {weather['current_weather']['temperature']}°C")
+
+# Human-readable summary
+summary = await get_weather_summary(48.8566, 2.3522, "Paris")
+print(summary)
+# Output:
+# Weather for Paris:
+# Temperature: 15.2°C
+# Humidity: 75.0%
+# Wind Speed: 4.5 m/s
+```
+
+### Task Manager Architecture
+
+#### Purpose
+
+Organize trip planning activities with task tracking, priorities, and due dates.
+
+#### Implementation
+
+**File:** `tools/task_manager.py`
+
+**Key Class:** `TaskManager`
+
+**Core Methods:**
+
+```python
+class TaskManager:
+    async def initialize_database()
+        """Create database schema if needed"""
+
+    async def create_task(title, description, priority, due_date) -> int
+        """Create new task, return ID"""
+
+    async def list_tasks(status: Optional[str]) -> List[Dict]
+        """List all tasks, optionally filtered"""
+
+    async def get_task(task_id: int) -> Optional[Dict]
+        """Get single task by ID"""
+
+    async def update_task(task_id: int, **kwargs) -> bool
+        """Update task fields"""
+
+    async def mark_complete(task_id: int) -> bool
+        """Mark task as completed"""
+
+    async def delete_task(task_id: int) -> bool
+        """Delete task (requires confirmation)"""
+
+    async def get_task_count() -> Dict[str, int]
+        """Get counts by status"""
+```
+
+#### Database Schema
+
+**Table:** `trip_tasks`
+
+```sql
+CREATE TABLE trip_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    title TEXT NOT NULL,
+    description TEXT,
+    status TEXT NOT NULL DEFAULT 'pending',
+    priority TEXT DEFAULT 'medium',
+    due_date TEXT,
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    completed_at TEXT
+);
+```
+
+**Status Values:** `pending`, `in_progress`, `completed`
+
+**Priority Values:** `low`, `medium`, `high`
+
+**Timestamps:** All in ISO 8601 format (UTC)
+
+#### Features
+
+**CRUD Operations:**
+- Create tasks with title, description, priority, due date
+- Read single task or list all tasks
+- Update any task field
+- Delete tasks (should confirm with user first)
+
+**Task Management:**
+- Filter by status (pending, in_progress, completed)
+- Track completion timestamps
+- Automatic updated_at timestamps
+- Get task count summaries
+
+**Data Persistence:**
+- SQLite database at `data/trip_tasks.db`
+- Created automatically on first use
+- Survives agent restarts
+- No external database server needed
+
+#### Usage Example
+
+```python
+from tools import TaskManager
+
+# Initialize
+task_manager = TaskManager()
+await task_manager.initialize_database()
+
+# Create task
+task_id = await task_manager.create_task(
+    title="Book Paris hotel",
+    description="Find hotel near Eiffel Tower",
+    priority="high",
+    due_date="2025-06-01"
+)
+
+# Update status
+await task_manager.update_task(task_id, status='in_progress')
+
+# List pending tasks
+pending = await task_manager.list_tasks(status='pending')
+for task in pending:
+    print(f"#{task['id']}: {task['title']}")
+
+# Mark complete
+await task_manager.mark_complete(task_id)
+
+# Get summary
+counts = await task_manager.get_task_count()
+print(f"Total: {counts['total']}, Completed: {counts['completed']}")
+```
+
+### Combined Workflow Example
+
+The `example_with_tools.py` file demonstrates using both tools together:
+
+```python
+# Check weather for destination
+weather = await get_weather(48.8566, 2.3522)  # Paris
+temp = weather['current_weather']['temperature']
+
+# Create weather-appropriate task
+task_manager = TaskManager()
+await task_manager.initialize_database()
+
+if temp < 15:
+    await task_manager.create_task(
+        title="Pack warm clothing",
+        description=f"Temperature is {temp}°C",
+        priority="medium"
+    )
+else:
+    await task_manager.create_task(
+        title="Pack light clothing",
+        description=f"Temperature is {temp}°C",
+        priority="medium"
+    )
+```
+
+### Tool Integration Patterns
+
+#### Async/Await Consistency
+
+Both tools use async patterns to match the SDK's async nature:
+
+```python
+# All tool functions are async
+weather = await get_weather(lat, lon)
+task_id = await task_manager.create_task(title)
+```
+
+#### Error Handling
+
+All tools print errors to terminal per project conventions:
+
+```python
+try:
+    weather = await get_weather(lat, lon)
+except Exception as error:
+    print(f"Error fetching weather: {error}")
+    raise
+```
+
+#### Type Hints
+
+All functions include comprehensive type hints:
+
+```python
+async def get_weather(latitude: float, longitude: float) -> Dict
+async def create_task(title: str, description: Optional[str] = None) -> int
+```
+
+#### Documentation
+
+All tools include:
+- Module-level docstrings explaining purpose
+- Function-level docstrings with Args, Returns, Raises
+- Inline comments for complex logic
+- Usage examples in docstrings
+
+### Dependencies
+
+**Added to requirements.txt:**
+
+```txt
+aiohttp>=3.9.0      # HTTP client for weather API
+aiosqlite>=0.19.0   # Async SQLite for task management
+```
+
+Both dependencies chosen for:
+- Async support matching SDK patterns
+- Minimal external requirements
+- Well-maintained and stable
+- Good documentation
+
 ## Performance Considerations
 
 ### Query Latency
@@ -460,7 +758,20 @@ claude-code status
 
 ## Conclusion
 
-This trip planning agent demonstrates the fundamentals of the Claude Agent SDK using a stateless query approach. It provides a solid foundation for building more complex agents with memory, custom tools, and external integrations.
+This trip planning agent demonstrates the fundamentals of the Claude Agent SDK with:
+
+1. **Stateless Query Pattern** - Simple, independent queries using `query()`
+2. **Conversational Pattern** - Multi-turn conversations with memory using `ClaudeSDKClient`
+3. **Custom Tools** - External API integration (weather) and local database (task management)
+
+The implementation showcases:
+- Async/await patterns throughout
+- Proper error handling and logging
+- Type hints and comprehensive documentation
+- Real-world integrations (yr.no API, SQLite)
+- Scalable architecture for adding more tools
+
+This provides a solid foundation for building production-ready travel planning agents with additional features like flight search, hotel recommendations, and MCP server integration.
 
 For questions or issues, refer to:
 - [Official SDK Documentation](https://docs.claude.com/en/api/agent-sdk/python)

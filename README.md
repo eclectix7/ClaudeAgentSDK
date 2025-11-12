@@ -130,6 +130,70 @@ async def main():
 asyncio.run(main())
 ```
 
+### Custom Tools (Weather & Task Management)
+
+**Run tool demonstrations:**
+
+Test both custom tools with practical examples:
+
+```bash
+python example_with_tools.py
+```
+
+This demonstrates:
+1. **Weather Tool** - Live weather forecasts from yr.no API
+2. **Task Manager** - SQLite-based trip planning task management
+3. **Combined Workflow** - Using both tools together
+
+**Using the Weather Tool:**
+
+```python
+from tools import get_weather, get_weather_summary
+import asyncio
+
+async def main():
+    # Get detailed weather data
+    weather = await get_weather(latitude=48.8566, longitude=2.3522)
+    print(weather['current_weather'])
+
+    # Or get a human-readable summary
+    summary = await get_weather_summary(48.8566, 2.3522, "Paris")
+    print(summary)
+
+asyncio.run(main())
+```
+
+**Using the Task Manager:**
+
+```python
+from tools import TaskManager
+import asyncio
+
+async def main():
+    # Initialize task manager
+    task_manager = TaskManager()
+    await task_manager.initialize_database()
+
+    # Create a task
+    task_id = await task_manager.create_task(
+        title="Book hotel in Paris",
+        description="Find hotel near museums",
+        priority="high",
+        due_date="2025-06-01"
+    )
+
+    # List all tasks
+    tasks = await task_manager.list_tasks()
+
+    # Update task status
+    await task_manager.update_task(task_id, status='in_progress')
+
+    # Mark complete
+    await task_manager.mark_complete(task_id)
+
+asyncio.run(main())
+```
+
 ## Project Structure
 
 ```
@@ -138,9 +202,16 @@ ClaudeAgentSDK/
 ├── examples.py                  # Stateless Paris travel examples
 ├── conversational_planner.py    # Conversational agent (with memory)
 ├── conversational_examples.py   # Multi-turn conversation scenarios
+├── example_with_tools.py        # Custom tools demonstration
 ├── requirements.txt             # Python dependencies
 ├── .gitignore                   # Git ignore rules
 ├── README.md                    # This file
+├── tools/                       # Custom tools package
+│   ├── __init__.py             # Tool exports
+│   ├── weather_tool.py         # yr.no weather API integration
+│   └── task_manager.py         # SQLite task management
+├── data/                        # Runtime data directory
+│   └── trip_tasks.db           # SQLite database (created at runtime)
 ├── docs/                        # Detailed documentation
 │   └── agent-overview.md
 └── .claude/
@@ -189,10 +260,49 @@ ClaudeAgentOptions(
 
 Future enhancements planned:
 - ✅ Memory using `ClaudeSDKClient` for conversational experiences (COMPLETED)
-- Implement custom tools for travel data retrieval (flight search, hotel recommendations)
+- ✅ Implement custom tools for travel data (weather forecasts, task management) (COMPLETED)
+- Add more custom tools (flight search, hotel recommendations)
 - Add MCP server integration for real-time travel information
 - Create interactive CLI interface with user input prompts
 - Add persistence for saving/loading conversation sessions
+
+## Custom Tools
+
+### Weather Tool
+
+The weather tool integrates with the **yr.no API** (Norwegian Meteorological Institute) to provide weather forecasts for any location worldwide.
+
+**Features:**
+- Fetch current weather and 24-hour forecasts
+- Automatic coordinate validation (max 4 decimal places per API requirements)
+- Proper User-Agent identification (required by yr.no terms)
+- Comprehensive error handling for API edge cases
+- Human-readable weather summaries
+
+**API Requirements:**
+- No API key needed (free public API)
+- Must include proper User-Agent header with contact info
+- Coordinates limited to 4 decimal precision
+- Rate limiting via HTTP caching headers
+
+### Task Manager
+
+The task manager provides SQLite-based task tracking for organizing trip planning activities.
+
+**Features:**
+- Create, read, update, delete (CRUD) operations for tasks
+- Task priorities (low, medium, high)
+- Task statuses (pending, in_progress, completed)
+- Due date tracking
+- Automatic timestamps for creation, updates, and completion
+- Filter tasks by status
+- Get task count summaries
+
+**Database Schema:**
+- Lightweight SQLite database (no server required)
+- Stored in `data/trip_tasks.db`
+- Full async support with aiosqlite
+- Automatic database initialization on first use
 
 ## Documentation
 

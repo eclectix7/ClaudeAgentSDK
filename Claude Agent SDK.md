@@ -18,4 +18,7 @@ Now we want to change away from the query approach.
 
 ## Prompt 3
 
+Now let us expand our agent with some trip planning tools!
 
+1. Let us create one weather tool that uses the yr.no API - docs are here: https://developer.yr.no/doc/GettingStarted/
+2. Let us create a task management tool that uses an SQLite database to create and manage planning tasks for our trips

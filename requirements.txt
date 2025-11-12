@@ -3,5 +3,11 @@
 # Core dependency for building Claude agents
 claude-agent-sdk
 
+# HTTP client for weather API requests
+aiohttp>=3.9.0
+
+# Async SQLite for task management
+aiosqlite>=0.19.0
+
 # Note: The Claude Agent SDK requires Claude Code CLI to be installed
 # on your system. Install it from: https://claude.com/claude-code
