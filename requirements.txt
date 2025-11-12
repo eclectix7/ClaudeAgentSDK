@@ -1,0 +1,7 @@
+# Claude Agent SDK Trip Planning Agent Dependencies
+
+# Core dependency for building Claude agents
+claude-agent-sdk
+
+# Note: The Claude Agent SDK requires Claude Code CLI to be installed
+# on your system. Install it from: https://claude.com/claude-code
