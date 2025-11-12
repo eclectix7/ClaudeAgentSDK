@@ -602,3 +602,373 @@ CREATE TABLE trip_tasks (
 **Status:** Phase 3 Complete ✅
 
 All custom tools implemented, tested, and documented. Both tools integrate seamlessly with the trip planning agent and demonstrate real-world use cases for external APIs and local databases.
+
+---
+
+## Phase 4: Autonomous Trip Planning Agent
+
+### Project Goal
+Create a fully autonomous trip planning agent that works toward goals independently without asking questions. Users provide comprehensive preferences upfront, and the agent uses tools (WebFetch, Write) to research and create a complete trip plan document autonomously.
+
+### Key Concept: Full Autonomy
+Unlike conversational agents that ask clarifying questions, this autonomous agent:
+- Receives ALL necessary information upfront via structured preferences
+- Makes decisions independently based on provided preferences
+- Uses tools without user interaction (permission_mode='acceptEdits')
+- Works iteratively toward goal completion
+- Produces a deliverable (trip plan markdown file)
+- Requires ZERO back-and-forth during execution
+
+### Todo Items
+- [ ] Design TripPreferences dataclass with comprehensive fields
+- [ ] Create build_autonomous_prompt() to convert preferences to structured query
+- [ ] Create autonomous system prompt that prevents question-asking behavior
+- [ ] Implement plan_trip_autonomous() async function with WebFetch + Write tools
+- [ ] Create example with realistic comprehensive preferences (Tokyo 7-day trip)
+- [ ] Configure ClaudeAgentOptions for full autonomy (acceptEdits mode)
+- [ ] Test end-to-end autonomous execution
+- [ ] Update README.md with autonomous agent documentation
+- [ ] Update docs/agent-overview.md with autonomous pattern architecture
+- [ ] Add phase 4 summary to task log
+
+### Implementation Plan
+
+#### 1. TripPreferences Data Structure (autonomous_trip_planner.py)
+
+**Purpose:** Comprehensive preference structure ensuring agent has all information needed
+
+**Structure:**
+```python
+from dataclasses import dataclass
+from typing import List
+
+@dataclass
+class TripPreferences:
+    # Required core information
+    destination: str           # City/country (e.g., "Tokyo, Japan")
+    start_date: str           # ISO format (e.g., "2025-06-15")
+    end_date: str             # ISO format (e.g., "2025-06-22")
+    budget: int               # Total budget in USD
+    travelers: int            # Number of people
+
+    # Preference customization
+    interests: List[str]      # ["food", "culture", "history", "nature", "shopping"]
+    accommodation_type: str   # "hotel", "hostel", "airbnb", "luxury", "budget"
+    dietary_restrictions: List[str]  # ["vegetarian", "vegan", "halal", "gluten-free"]
+    pace: str                 # "relaxed", "moderate", "packed"
+    transportation_preference: str  # "public transport", "car rental", "walking", "taxis"
+```
+
+**Design Rationale:**
+- Dataclass provides clean structure with type hints
+- All fields required to make autonomous decisions
+- No optional fields that would trigger questions
+- Rich enough to customize recommendations
+- Simple enough for users to provide
+
+#### 2. Autonomous System Prompt
+
+**Purpose:** Directive prompt that drives autonomous behavior without questions
+
+**Key Directives:**
+```
+You are an AUTONOMOUS trip planning agent. Work independently to create a comprehensive trip plan.
+
+CRITICAL RULES:
+1. DO NOT ask the user ANY questions - all information has been provided
+2. Make reasonable assumptions for minor missing details
+3. Work independently using available tools
+4. Task is COMPLETE when trip plan file is written
+
+AVAILABLE TOOLS:
+- WebFetch: Research destinations, attractions, restaurants, hotels
+- Write: Create final trip plan markdown file
+
+OUTPUT REQUIREMENTS:
+Final trip plan MUST include:
+1. Trip overview (destination, dates, budget, travelers)
+2. Day-by-day detailed itinerary
+3. Accommodation recommendations (3-5 options with pros/cons)
+4. Restaurant suggestions (2-3 per day matching dietary needs)
+5. Activity recommendations (3-4 per day matching interests)
+6. Transportation details
+7. Budget breakdown
+8. Packing suggestions and travel tips
+
+RESEARCH SCOPE (prevent over-researching):
+- 3-5 accommodation options maximum
+- 2-3 restaurants per day
+- 3-4 activities per day
+- Quality over quantity
+
+DECISION MAKING:
+- Prioritize budget constraints
+- Match recommendations to stated interests
+- Respect dietary restrictions
+- Consider preferred pace
+- Document any trade-offs made
+```
+
+#### 3. Prompt Builder Function
+
+**Purpose:** Convert TripPreferences to structured query string
+
+**Function:**
+```python
+def build_autonomous_prompt(preferences: TripPreferences) -> str:
+    """
+    Build comprehensive autonomous query from preferences.
+
+    Args:
+        preferences: TripPreferences dataclass with all user input
+
+    Returns:
+        Structured query string for autonomous agent
+    """
+    return f"""Create a comprehensive trip plan with these preferences:
+
+Destination: {preferences.destination}
+Dates: {preferences.start_date} to {preferences.end_date}
+Budget: ${preferences.budget} USD
+Travelers: {preferences.travelers} person(s)
+
+Interests: {', '.join(preferences.interests)}
+Accommodation preference: {preferences.accommodation_type}
+Dietary restrictions: {', '.join(preferences.dietary_restrictions) if preferences.dietary_restrictions else 'None'}
+Preferred pace: {preferences.pace}
+Transportation preference: {preferences.transportation_preference}
+
+Research and create a complete day-by-day itinerary with accommodation options,
+restaurant recommendations, and activities. Save the final plan to
+'trip_plan_{destination}_{start_date}.md' in the current directory.
+"""
+```
+
+#### 4. Autonomous Agent Function
+
+**Purpose:** Main async function that executes autonomous planning
+
+**Function:**
+```python
+async def plan_trip_autonomous(preferences: TripPreferences) -> str:
+    """
+    Execute autonomous trip planning with full tool access.
+
+    Args:
+        preferences: Complete TripPreferences structure
+
+    Returns:
+        Path to generated trip plan file
+
+    Raises:
+        Exception: If agent execution fails
+    """
+    # Build prompt
+    user_query = build_autonomous_prompt(preferences)
+
+    # Configure autonomous options
+    options = ClaudeAgentOptions(
+        allowed_tools=["WebFetch", "Write", "Read"],
+        permission_mode='acceptEdits',  # CRITICAL: No user interaction
+        cwd=os.path.abspath(os.path.dirname(__file__))
+    )
+
+    # Execute agent autonomously
+    print("🤖 Autonomous agent starting trip planning...")
+    print(f"📍 Destination: {preferences.destination}")
+    print(f"📅 Dates: {preferences.start_date} to {preferences.end_date}")
+    print(f"💰 Budget: ${preferences.budget}")
+    print("\nAgent is working autonomously...\n")
+
+    try:
+        async for message in query(prompt=user_query, options=options):
+            print(message, end='', flush=True)
+
+        # Calculate expected filename
+        destination_slug = preferences.destination.lower().replace(' ', '_').replace(',', '')
+        expected_file = f"trip_plan_{destination_slug}_{preferences.start_date}.md"
+
+        print(f"\n\n✅ Autonomous planning complete!")
+        print(f"📄 Trip plan saved to: {expected_file}")
+
+        return expected_file
+
+    except Exception as error:
+        print(f"\n❌ Error during autonomous planning: {error}")
+        raise
+```
+
+#### 5. Example Usage
+
+**Comprehensive Example:**
+```python
+async def main():
+    """Demonstrate autonomous trip planning with comprehensive preferences."""
+
+    # Example: 7-day Tokyo trip for 2 travelers
+    tokyo_preferences = TripPreferences(
+        destination="Tokyo, Japan",
+        start_date="2025-06-15",
+        end_date="2025-06-22",
+        budget=3000,
+        travelers=2,
+        interests=["food", "culture", "history", "technology", "gardens"],
+        accommodation_type="hotel",
+        dietary_restrictions=["vegetarian"],
+        pace="moderate",
+        transportation_preference="public transport"
+    )
+
+    # Execute autonomous planning
+    output_file = await plan_trip_autonomous(tokyo_preferences)
+
+    print(f"\n🎉 Your personalized trip plan is ready: {output_file}")
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+### File Structure
+
+**New File:**
+- `autonomous_trip_planner.py` - Complete autonomous agent implementation
+
+**File Contents:**
+1. Module docstring explaining autonomous pattern
+2. TripPreferences dataclass
+3. build_autonomous_prompt() function
+4. plan_trip_autonomous() function
+5. Comprehensive example in main()
+6. Error handling throughout
+7. Type hints on all functions
+8. Detailed docstrings
+
+### Key Design Decisions
+
+1. **Dataclass over TypedDict:** Better IDE support, validation, extensibility
+2. **Comprehensive Preferences:** All fields required to prevent questions
+3. **Directive System Prompt:** Explicitly prevents question-asking behavior
+4. **Clear Completion Criteria:** Task done when file is written
+5. **permission_mode='acceptEdits':** Zero user interaction during execution
+6. **Scoped Research:** Prevents infinite research loops (3-5 options per category)
+7. **Budget-First:** Prioritize budget constraints in decision making
+8. **Structured Output:** Markdown file with consistent sections
+9. **Realistic Example:** Tokyo trip demonstrates full capabilities
+10. **Error Handling:** Comprehensive try-except with terminal logging
+
+### Success Criteria
+
+- [ ] Agent executes without asking any questions
+- [ ] Agent uses WebFetch to research destination
+- [ ] Agent creates comprehensive trip plan markdown file
+- [ ] All preference categories reflected in recommendations
+- [ ] Budget constraints respected
+- [ ] Dietary restrictions honored in restaurant recommendations
+- [ ] Interests matched to activities
+- [ ] No errors in terminal
+- [ ] Complete execution from input to deliverable
+
+### Challenges and Solutions
+
+**Challenge 1:** Agent tries to ask clarifying questions
+**Solution:** Explicit "DO NOT ASK QUESTIONS" directive in system prompt
+
+**Challenge 2:** WebFetch might fail or timeout
+**Solution:** Error handling in prompt, fallback to general knowledge
+
+**Challenge 3:** Agent doesn't know when it's done
+**Solution:** Clear deliverable specification (file written = task complete)
+
+**Challenge 4:** Over-researching (infinite loop)
+**Solution:** Explicit research scope limits (3-5 max per category)
+
+**Challenge 5:** Budget vs preferences conflict
+**Solution:** Budget-first priority with documented trade-offs
+
+### Testing Plan
+
+1. **Input Validation:** Verify all TripPreferences fields populated
+2. **Prompt Building:** Check query structure is comprehensive
+3. **Autonomous Execution:** Confirm no user prompts during run
+4. **Tool Usage:** Verify WebFetch calls are made
+5. **Output Quality:** Check trip plan file has all required sections
+6. **Error Handling:** Test with invalid preferences
+7. **Edge Cases:** Test extreme budgets, many interests, multiple restrictions
+
+### Documentation Updates
+
+**README.md:**
+- Add "Autonomous Agent" section
+- Explain autonomous vs conversational modes
+- Provide usage example with TripPreferences
+- Show example output snippet
+
+**docs/agent-overview.md:**
+- Add autonomous agent architecture section
+- Explain decision-making flow
+- Compare autonomous vs conversational vs stateless
+- Decision matrix for choosing mode
+- Example scenarios
+
+### Comparison: Autonomous vs Conversational vs Stateless
+
+| Feature | Stateless | Conversational | Autonomous |
+|---------|-----------|----------------|------------|
+| Memory | None | Full | None (single-turn) |
+| User Input | Simple query | Multi-turn dialogue | Comprehensive upfront |
+| Questions | N/A | Yes, iterative | No, never |
+| Tools | Minimal | Yes | Yes (auto-approved) |
+| Output | Text response | Dialogue | Deliverable file |
+| Use Case | Quick answers | Refinement | Goal completion |
+
+### Example Scenarios
+
+**Use Autonomous When:**
+- User has complete preferences ready
+- Want hands-off planning
+- Need deliverable document
+- Time-sensitive (no back-and-forth)
+- Batch processing multiple trips
+
+**Use Conversational When:**
+- Preferences are unclear
+- Want to refine iteratively
+- Exploring options
+- Need explanations
+- Collaborative planning
+
+**Use Stateless When:**
+- Quick one-off questions
+- No context needed
+- Simple informational queries
+- Testing/demos
+
+### Dependencies
+
+No new dependencies needed:
+- Uses existing claude-agent-sdk
+- WebFetch tool (built-in)
+- Write tool (built-in)
+- Standard library dataclasses
+
+### Risk Mitigation
+
+1. **Incomplete Output:** Set clear section requirements in prompt
+2. **Budget Overrun:** Explicit budget constraint in system prompt
+3. **Poor Recommendations:** Quality threshold in research directive
+4. **File Not Created:** Verify Write tool is allowed
+5. **Hallucinations:** WebFetch for real research, not just generation
+
+### Future Enhancements
+
+- Add validation for TripPreferences (date parsing, budget ranges)
+- Support multiple destinations in single trip
+- Add weather integration (from Phase 3 tools)
+- Budget optimization algorithm
+- Multiple output formats (PDF, JSON)
+- Template customization
+- Integration with booking APIs
+
+---
+
+**Status:** Phase 4 Planning Complete - Awaiting User Approval to Implement

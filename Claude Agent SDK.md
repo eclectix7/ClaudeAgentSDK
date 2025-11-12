@@ -22,3 +22,13 @@ Now let us expand our agent with some trip planning tools!
 
 1. Let us create one weather tool that uses the yr.no API - docs are here: https://developer.yr.no/doc/GettingStarted/
 2. Let us create a task management tool that uses an SQLite database to create and manage planning tasks for our trips
+
+## Prompt 4
+
+Lets take our agent to the next level now that we have tools in tool_demo_agent.py. Now let us make a fully autonomous trip planning agents that work toward goals independently, without asking for questions. The users feeds in preferences, and the agent works through with the tools available until goal is achieved.
+
+The user needs to input enough information at step one in the example. Ultrathink this through before you implement the agent.
+
+## UI Prompt
+
+Create a production-ready web interface for the trip planning assistant using Gradio. It should be elegant, simple yet intuitive to use. We should both be able to ask simple trip planning related questions, and ask for a complete plan.
